@@ -1,0 +1,32 @@
+{
+  "name": "messenger-app",
+  "version": "1.0.0",
+  "description": "Real-time messenger app built with React Native and Expo",
+  "main": "App.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "server": "cd server && node index.js"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-navigation/native": "^7.0.0",
+    "@react-navigation/native-stack": "^7.0.0",
+    "expo": "^58.0.0",
+    "expo-constants": "*",
+    "expo-font": "~58.0.12",
+    "expo-haptics": "*",
+    "expo-status-bar": "*",
+    "react": "19.3.0",
+    "react-native": "*",
+    "react-native-safe-area-context": "*",
+    "react-native-screens": "*",
+    "socket.io-client": "^4.7.4"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.24.0"
+  },
+  "private": true
+}

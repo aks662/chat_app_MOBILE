@@ -1,0 +1,19 @@
+{
+  "name": "messenger-server",
+  "version": "1.0.0",
+  "description": "Real-time messenger server using Express and Socket.IO with IPC architecture",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "npx nodemon index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.4",
+    "cors": "^2.8.5",
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  }
+}
