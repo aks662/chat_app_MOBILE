@@ -38,9 +38,11 @@ export default function LoginScreen() {
   // ─── State ───────────────────────────────────────────────────
   const [username, setUsername] = useState('');     // Text input value
   const [isConnecting, setIsConnecting] = useState(false); // Loading state
+  const [showServerConfig, setShowServerConfig] = useState(false);
 
-  // Get the login function from AuthContext
-  const { login } = useAuth();
+  // Get auth actions and server URL config from AuthContext
+  const { login, serverUrl, updateServerUrl } = useAuth();
+  const [serverInput, setServerInput] = useState(serverUrl);
 
   /**
    * handleLogin — Validates the username and attempts to log in.
@@ -63,6 +65,11 @@ export default function LoginScreen() {
     setIsConnecting(true);
 
     try {
+      // Apply any edited server URL before connecting
+      if (showServerConfig && serverInput.trim() !== serverUrl) {
+        await updateServerUrl(serverInput);
+      }
+
       // Attempt to log in via AuthContext
       const success = await login(username);
       if (!success) {
@@ -134,6 +141,36 @@ export default function LoginScreen() {
           <Text style={styles.infoText}>
             No account needed — just pick a name and start chatting!
           </Text>
+
+          {/* Collapsible Server Settings for standalone APK usage */}
+          <TouchableOpacity
+            style={styles.serverToggle}
+            onPress={() => {
+              setServerInput(serverUrl);
+              setShowServerConfig((prev) => !prev);
+            }}
+          >
+            <Ionicons name="server-outline" size={14} color="#0088CC" />
+            <Text style={styles.serverToggleText}>
+              {showServerConfig ? 'Hide Server URL' : 'Server Settings'}
+            </Text>
+          </TouchableOpacity>
+
+          {showServerConfig && (
+            <View style={styles.serverBox}>
+              <Text style={styles.serverLabel}>Express Server URL</Text>
+              <TextInput
+                style={styles.serverInput}
+                placeholder="http://192.168.1.10:3001"
+                placeholderTextColor="#999"
+                value={serverInput}
+                onChangeText={setServerInput}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+              />
+            </View>
+          )}
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -243,6 +280,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#999',
     marginTop: 16,
+  },
+  serverToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    paddingVertical: 4,
+  },
+  serverToggleText: {
+    fontSize: 12,
+    color: '#0088CC',
+    fontWeight: '600',
+    marginLeft: 5,
+  },
+  serverBox: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E0E6ED',
+  },
+  serverLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#666',
+    marginBottom: 6,
+  },
+  serverInput: {
+    backgroundColor: '#F5F7FA',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E0E6ED',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: '#1A1A2E',
   },
 });
 

@@ -3,24 +3,31 @@
  *  AuthContext.js — AUTHENTICATION & IPC CONNECTION CONTEXT
  * ================================================================
  *
- * Manages user authentication state and WebSocket connection lifecycle.
+ * Manages user authentication state, custom server URL, and WebSocket lifecycle.
  *
  * What it does:
- *   1. On app start → Restores saved username from AsyncStorage
+ *   1. On app start → Restores saved server URL & username from AsyncStorage
  *   2. On login     → Saves username, connects to Express server, registers via IPC
- *   3. Tracks       → Live connection status (`isConnected`) and errors
+ *   3. Tracks       → Live connection status (`isConnected`) and server URL
  *   4. On logout    → Disconnects socket cleanly and clears saved session
  */
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
-import { saveUser, loadUser, clearUser } from '../services/storageService';
-import socket, { IPC } from '../config/socket';
+import {
+  saveUser,
+  loadUser,
+  clearUser,
+  saveServerUrl,
+  loadServerUrl,
+} from '../services/storageService';
+import socket, { IPC, getServerUrl, setServerUrl } from '../config/socket';
 
 const AuthContext = createContext(null);
 
 /**
- * AuthProvider — Provides `user`, `isLoading`, `isConnected`, `login`, `logout`.
+ * AuthProvider — Provides `user`, `isLoading`, `isConnected`, `serverUrl`,
+ * `updateServerUrl`, `login`, `logout`.
  *
  * @param {object} props
  * @param {React.ReactNode} props.children - Child components
@@ -29,16 +36,13 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isConnected, setIsConnected] = useState(socket.connected);
+  const [serverUrl, setServerUrlState] = useState(getServerUrl());
   const userRef = useRef(null);
 
   useEffect(() => {
     userRef.current = user;
   }, [user]);
 
-  /**
-   * Sets up global Socket.IO connection listeners once and checks AsyncStorage
-   * for an existing user session on startup.
-   */
   useEffect(() => {
     /**
      * handleConnect — Re-registers the logged-in user on initial connect
@@ -75,10 +79,17 @@ export function AuthProvider({ children }) {
     socket.on(IPC.REGISTER_ERROR, handleRegisterError);
 
     /**
-     * checkSavedSession — Restores saved username from device storage.
+     * initializeSession — Restores any saved server URL first, then checks
+     * AsyncStorage for a saved username and connects to the IPC server.
      */
-    async function checkSavedSession() {
+    async function initializeSession() {
       try {
+        const savedUrl = await loadServerUrl();
+        if (savedUrl) {
+          const appliedUrl = setServerUrl(savedUrl);
+          setServerUrlState(appliedUrl);
+        }
+
         const savedUsername = await loadUser();
         if (savedUsername) {
           userRef.current = savedUsername;
@@ -96,7 +107,7 @@ export function AuthProvider({ children }) {
       }
     }
 
-    checkSavedSession();
+    initializeSession();
 
     return () => {
       socket.off('connect', handleConnect);
@@ -104,6 +115,19 @@ export function AuthProvider({ children }) {
       socket.off(IPC.REGISTER_ERROR, handleRegisterError);
     };
   }, []);
+
+  /**
+   * updateServerUrl — Applies and saves a custom Express server URL.
+   *
+   * @param {string} url - New server URL (empty resets to default)
+   * @returns {Promise<string>} Applied server URL
+   */
+  async function updateServerUrl(url) {
+    const applied = setServerUrl(url);
+    setServerUrlState(applied);
+    await saveServerUrl(url ? applied : '');
+    return applied;
+  }
 
   /**
    * login — Logs the user in, persists username to AsyncStorage,
@@ -153,6 +177,8 @@ export function AuthProvider({ children }) {
     user,
     isLoading,
     isConnected,
+    serverUrl,
+    updateServerUrl,
     login,
     logout,
   };

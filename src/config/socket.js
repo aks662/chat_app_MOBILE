@@ -7,11 +7,10 @@
  * This is the client-side endpoint of our IPC (Inter-Process Communication)
  * architecture — it opens the WebSocket channel for real-time messaging.
  *
- * Automatic IP Detection for Expo Go:
- *   When running in Expo Go on a physical phone, `Constants.expoConfig.hostUri`
- *   already contains your computer's LAN IP (e.g., "192.168.1.42:8081").
- *   We extract that IP automatically and point to port 3001!
- *   If you host the server elsewhere, just set MANUAL_SERVER_URL below.
+ * Server URL Resolution:
+ *   1. Custom URL saved by the user in LoginScreen → Server Settings (APK-friendly)
+ *   2. Expo Go dev server LAN IP via `Constants.expoConfig.hostUri`
+ *   3. Standalone APK fallback (`DEFAULT_LAN_URL`) so a built APK works on Wi-Fi
  */
 
 import { Platform } from 'react-native';
@@ -22,24 +21,18 @@ import { io } from 'socket.io-client';
 
 const SERVER_PORT = 3001;
 
-// Optional: set this if you host the Express server on a remote URL or custom IP
-const MANUAL_SERVER_URL = '';
+// Default LAN server URL used by standalone APK builds when no custom URL is saved
+const DEFAULT_LAN_URL = `http://10.254.200.124:${SERVER_PORT}`;
 
 /**
- * resolveServerUrl — Automatically determines the Express server URL.
- *   1. Uses MANUAL_SERVER_URL if provided.
- *   2. Extracts the LAN IP from Expo's dev server hostUri (works in Expo Go!).
- *   3. Falls back to Android emulator (10.0.2.2) or iOS/Web localhost.
+ * resolveDefaultServerUrl — Determines the initial Express server URL.
+ *   1. Extracts LAN IP from Expo Go's hostUri when running in Expo Go.
+ *   2. Falls back to DEFAULT_LAN_URL (or localhost on web) for standalone APKs.
  *
  * @returns {string} The resolved server URL
  */
-function resolveServerUrl() {
-  if (MANUAL_SERVER_URL) {
-    return MANUAL_SERVER_URL;
-  }
-
+function resolveDefaultServerUrl() {
   try {
-    // Expo Go provides the host machine's LAN IP in hostUri (e.g. "192.168.1.5:8081")
     const hostUri =
       Constants?.expoConfig?.hostUri ||
       Constants?.manifest2?.extra?.expoGo?.debuggerHost ||
@@ -52,17 +45,16 @@ function resolveServerUrl() {
       }
     }
   } catch (e) {
-    // Ignore Constants read error and use platform fallback
+    // Ignore Constants read error and use fallback
   }
 
-  // Fallback for emulators/simulators when hostUri is unavailable
-  if (Platform.OS === 'android') {
-    return `http://10.0.2.2:${SERVER_PORT}`;
+  if (Platform.OS === 'web') {
+    return `http://localhost:${SERVER_PORT}`;
   }
-  return `http://localhost:${SERVER_PORT}`;
+  return DEFAULT_LAN_URL;
 }
 
-const SERVER_URL = resolveServerUrl();
+let currentServerUrl = resolveDefaultServerUrl();
 
 // ─── IPC Message Types (must match server/index.js) ──────────────
 export const IPC = {
@@ -87,20 +79,64 @@ export const IPC = {
 };
 
 // ─── Socket Instance ─────────────────────────────────────────────
-const socket = io(SERVER_URL, {
-  autoConnect: false,        // Connect manually after login
-  reconnection: true,        // Auto-reconnect on temporary network drops
+const socket = io(currentServerUrl, {
+  autoConnect: false,
+  reconnection: true,
   reconnectionAttempts: Infinity,
   reconnectionDelay: 1000,
   timeout: 10000,
-  transports: ['websocket', 'polling'], // Prefer WebSocket, fall back cleanly if needed
+  transports: ['websocket', 'polling'],
 });
 
 /**
- * getServerUrl — Returns the resolved Express server URL.
+ * normalizeServerUrl — Ensures the URL has http:// or https:// and no trailing slash.
+ *
+ * @param {string} url - Raw URL input from user
+ * @returns {string} Normalized URL
+ */
+export function normalizeServerUrl(url) {
+  let clean = (url || '').trim().replace(/\/+$/, '');
+  if (!clean) return resolveDefaultServerUrl();
+  if (!/^https?:\/\//i.test(clean)) {
+    clean = `http://${clean}`;
+  }
+  return clean;
+}
+
+/**
+ * setServerUrl — Updates the Socket.IO manager URI dynamically so users
+ * can switch servers inside a standalone APK without rebuilding.
+ *
+ * @param {string} url - New Express server URL
+ * @returns {string} The applied normalized URL
+ */
+export function setServerUrl(url) {
+  const normalized = normalizeServerUrl(url);
+  currentServerUrl = normalized;
+
+  const wasConnected = socket.connected;
+  if (wasConnected) {
+    socket.disconnect();
+  }
+
+  socket.io.uri = normalized;
+  if (socket.io.opts) {
+    delete socket.io.opts.hostname;
+    delete socket.io.opts.port;
+    delete socket.io.opts.secure;
+  }
+
+  if (wasConnected) {
+    socket.connect();
+  }
+  return normalized;
+}
+
+/**
+ * getServerUrl — Returns the currently configured Express server URL.
  *
  * @returns {string} Server URL string
  */
-export const getServerUrl = () => SERVER_URL;
+export const getServerUrl = () => currentServerUrl;
 
 export default socket;

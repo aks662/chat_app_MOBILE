@@ -15,10 +15,27 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0088CC"
       },
+      "permissions": [
+        "android.permission.INTERNET"
+      ],
       "package": "com.quickchat.messenger"
     },
     "plugins": [
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "4be19293-2d9c-4119-96fb-ae5958d8b125"
+      }
+    },
+    "owner": "akshit-rana"
   }
 }

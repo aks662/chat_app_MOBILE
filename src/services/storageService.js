@@ -29,6 +29,7 @@ const KEYS = {
   MESSAGES_PREFIX: '@quickchat:messages:',  // + chatId
   DRAFT_PREFIX:    '@quickchat:draft:',     // + chatId
   USER:            '@quickchat:user',       // Current user session
+  SERVER_URL:      '@quickchat:server_url', // Optional custom Express server URL
 };
 
 // ─── Message Storage Functions ───────────────────────────────────
@@ -213,6 +214,40 @@ export async function clearUser() {
     await AsyncStorage.removeItem(KEYS.USER);
   } catch (error) {
     console.error('❌ Error clearing user:', error);
+  }
+}
+
+/**
+ * saveServerUrl — Saves a custom Express server URL to device storage.
+ * Useful in standalone APKs when the server IP or hosted URL changes.
+ *
+ * @param {string} url - Server URL (e.g., "http://192.168.1.10:3001")
+ * @returns {Promise<void>}
+ */
+export async function saveServerUrl(url) {
+  try {
+    const trimmed = url ? url.trim() : '';
+    if (trimmed) {
+      await AsyncStorage.setItem(KEYS.SERVER_URL, trimmed);
+    } else {
+      await AsyncStorage.removeItem(KEYS.SERVER_URL);
+    }
+  } catch (error) {
+    console.error('❌ Error saving server URL:', error);
+  }
+}
+
+/**
+ * loadServerUrl — Retrieves any saved custom Express server URL.
+ *
+ * @returns {Promise<string|null>} Saved URL or null
+ */
+export async function loadServerUrl() {
+  try {
+    return await AsyncStorage.getItem(KEYS.SERVER_URL);
+  } catch (error) {
+    console.error('❌ Error loading server URL:', error);
+    return null;
   }
 }
 
