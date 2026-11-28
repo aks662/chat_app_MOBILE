@@ -38,15 +38,21 @@ function resolveServerUrl() {
     return MANUAL_SERVER_URL;
   }
 
-  // Expo Go provides the host machine's LAN IP in hostUri (e.g. "192.168.1.5:8081")
-  const hostUri =
-    Constants.expoConfig?.hostUri ||
-    Constants.manifest2?.extra?.expoGo?.debuggerHost ||
-    Constants.manifest?.debuggerHost;
+  try {
+    // Expo Go provides the host machine's LAN IP in hostUri (e.g. "192.168.1.5:8081")
+    const hostUri =
+      Constants?.expoConfig?.hostUri ||
+      Constants?.manifest2?.extra?.expoGo?.debuggerHost ||
+      Constants?.manifest?.debuggerHost;
 
-  if (hostUri) {
-    const hostIp = hostUri.split(':')[0];
-    return `http://${hostIp}:${SERVER_PORT}`;
+    if (hostUri && typeof hostUri === 'string') {
+      const hostIp = hostUri.split(':')[0];
+      if (hostIp) {
+        return `http://${hostIp}:${SERVER_PORT}`;
+      }
+    }
+  } catch (e) {
+    // Ignore Constants read error and use platform fallback
   }
 
   // Fallback for emulators/simulators when hostUri is unavailable

@@ -2,7 +2,7 @@
   "name": "messenger-app",
   "version": "1.0.0",
   "description": "Real-time messenger app built with React Native and Expo",
-  "main": "App.js",
+  "main": "expo/AppEntry.js",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
