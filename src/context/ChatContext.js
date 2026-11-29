@@ -33,6 +33,12 @@ import {
   loadDraft,
   clearDraft,
 } from '../services/storageService';
+import {
+  DEFAULT_DEMO_CONTACTS,
+  createLocalId,
+  seedDemoChatsIfNeeded,
+  generateLocalReply,
+} from '../services/localIpcService';
 
 // Create the context
 const ChatContext = createContext(null);
@@ -139,17 +145,26 @@ export function ChatProvider({ children }) {
     }
 
     /**
-     * hydrateFromStorage — Loads all saved messages and drafts from device
-     * local storage on startup so previews and drafts appear immediately.
+     * hydrateFromStorage — Seeds starter standalone chats on first launch, then
+     * loads all saved messages and drafts from device local storage.
      */
     async function hydrateFromStorage() {
+      await seedDemoChatsIfNeeded(user);
       const [cachedMessages, cachedDrafts] = await Promise.all([
         loadAllCachedMessages(),
         loadAllDrafts(),
       ]);
       setChatMessages(cachedMessages);
       setDrafts(cachedDrafts);
-      setUsers((prev) => mergeUsersWithCachedPartners(prev, cachedMessages, cachedDrafts, user));
+      const baseContacts = socket.connected ? [] : DEFAULT_DEMO_CONTACTS;
+      setUsers((prev) =>
+        mergeUsersWithCachedPartners(
+          prev.length > 0 ? prev : baseContacts,
+          cachedMessages,
+          cachedDrafts,
+          user
+        )
+      );
     }
 
     hydrateFromStorage();
@@ -337,15 +352,69 @@ export function ChatProvider({ children }) {
   const sendMessage = useCallback(
     (to, text) => {
       if (!text || !text.trim() || !user) return;
+      const cleanText = text.trim();
+      const chatId = generateChatId(to);
 
-      // Send via IPC (Socket.IO event)
-      socket.emit(IPC.MESSAGE_SEND, {
-        to,
-        text: text.trim(),
-      });
+      if (socket.connected) {
+        // Live server mode: send via Socket.IO IPC
+        socket.emit(IPC.MESSAGE_SEND, {
+          to,
+          text: cleanText,
+        });
+      } else {
+        // Standalone APK mode: process via local IPC bus & AsyncStorage
+        const outgoingMsg = {
+          id: createLocalId(),
+          chatId,
+          from: user,
+          to,
+          text: cleanText,
+          timestamp: new Date().toISOString(),
+          read: true,
+          replyTo: null,
+        };
+
+        setChatMessages((prev) => {
+          const updated = [...(prev[chatId] || []), outgoingMsg];
+          saveMessages(chatId, updated);
+          return { ...prev, [chatId]: updated };
+        });
+
+        // Simulate realistic typing + reply from demo contact
+        const isDemoContact = DEFAULT_DEMO_CONTACTS.some((c) => c.username === to);
+        if (isDemoContact) {
+          setTimeout(() => {
+            setTypingUsers((prev) => ({ ...prev, [to]: true }));
+          }, 350);
+
+          setTimeout(() => {
+            setTypingUsers((prev) => {
+              const next = { ...prev };
+              delete next[to];
+              return next;
+            });
+
+            const replyMsg = {
+              id: createLocalId(),
+              chatId,
+              from: to,
+              to: user,
+              text: generateLocalReply(to, cleanText),
+              timestamp: new Date().toISOString(),
+              read: false,
+              replyTo: null,
+            };
+
+            setChatMessages((prev) => {
+              const updated = [...(prev[chatId] || []), replyMsg];
+              saveMessages(chatId, updated);
+              return { ...prev, [chatId]: updated };
+            });
+          }, 1150);
+        }
+      }
 
       // Clear the draft for this chat (message was sent)
-      const chatId = generateChatId(to);
       clearDraft(chatId);
       setDrafts((prev) => {
         const updated = { ...prev };
@@ -358,14 +427,24 @@ export function ChatProvider({ children }) {
 
   /**
    * deleteMessage — Requests deletion of a message from both sides.
-   * Sends an IPC message to the server, which removes the message
-   * and notifies both the sender and receiver (mutual delete).
+   * Uses the live Express IPC server when connected, or removes directly
+   * from local state and AsyncStorage in standalone mode.
    *
    * @param {string} messageId - ID of the message to delete
    * @param {string} chatId - ID of the chat containing the message
    */
   const deleteMessage = useCallback((messageId, chatId) => {
-    socket.emit(IPC.MESSAGE_DELETE, { messageId, chatId });
+    if (socket.connected) {
+      socket.emit(IPC.MESSAGE_DELETE, { messageId, chatId });
+      return;
+    }
+
+    setChatMessages((prev) => {
+      const existing = prev[chatId] || [];
+      const updated = existing.filter((m) => m.id !== messageId);
+      saveMessages(chatId, updated);
+      return { ...prev, [chatId]: updated };
+    });
   }, []);
 
   /**
@@ -375,7 +454,9 @@ export function ChatProvider({ children }) {
    * @param {string} chatId - The chat ID to get history for
    */
   const requestChatHistory = useCallback((chatId) => {
-    socket.emit(IPC.MESSAGES_HISTORY, { chatId });
+    if (socket.connected) {
+      socket.emit(IPC.MESSAGES_HISTORY, { chatId });
+    }
   }, []);
 
   /**
@@ -403,7 +484,7 @@ export function ChatProvider({ children }) {
    */
   const startTyping = useCallback(
     (to) => {
-      if (!user) return;
+      if (!user || !socket.connected) return;
       socket.emit(IPC.TYPING_START, { to });
     },
     [user]
@@ -417,7 +498,7 @@ export function ChatProvider({ children }) {
    */
   const stopTyping = useCallback(
     (to) => {
-      if (!user) return;
+      if (!user || !socket.connected) return;
       socket.emit(IPC.TYPING_STOP, { to });
     },
     [user]

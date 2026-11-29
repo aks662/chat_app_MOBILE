@@ -33,7 +33,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
-import { getServerUrl } from '../config/socket';
 import ChatListItem from '../components/ChatListItem';
 
 export default function ChatListScreen({ navigation }) {
@@ -189,12 +188,12 @@ export default function ChatListScreen({ navigation }) {
   // ─── Render ──────────────────────────────────────────────────
   return (
     <View style={styles.container}>
-      {/* Connection status banner shown only when disconnected from Express server */}
+      {/* Subtle status bar showing whether connected to live server or standalone local storage */}
       {!isConnected && (
         <View style={styles.offlineBanner}>
-          <Ionicons name="cloud-offline-outline" size={16} color="#FFF" />
+          <Ionicons name="phone-portrait-outline" size={14} color="#006699" />
           <Text style={styles.offlineBannerText}>
-            Connecting to server ({getServerUrl()})...
+            Local Storage Mode • Instant Offline Chat Ready
           </Text>
         </View>
       )}
@@ -291,12 +290,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#E53935',
+    backgroundColor: '#E3F2FD',
     paddingVertical: 6,
     paddingHorizontal: 12,
   },
   offlineBannerText: {
-    color: '#FFF',
+    color: '#006699',
     fontSize: 12,
     fontWeight: '500',
     marginLeft: 6,
